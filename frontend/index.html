@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Flight Decision Support System (Sri Lanka)</title>
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    body { margin: 0; background: #f1f5f9; color: #1e293b; }
+    header {
+      background: linear-gradient(135deg, #0f172a, #1e3a8a);
+      color: white;
+      padding: 28px 20px;
+      text-align: center;
+    }
+    header h1 { margin: 0 0 8px; font-size: 26px; }
+    header p { margin: 0; color: #cbd5e1; font-size: 14px; }
+    .container { max-width: 1000px; margin: -20px auto 40px; padding: 0 16px; }
+    .search-card {
+      background: white;
+      border-radius: 12px;
+      padding: 22px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.08);
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 14px;
+      align-items: end;
+    }
+    .field label { display: block; font-size: 12px; font-weight: 600; color: #475569; margin-bottom: 6px; }
+    .field input, .field select {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 14px;
+    }
+    button.search-btn {
+      background: #2563eb;
+      color: white;
+      border: none;
+      padding: 11px 18px;
+      border-radius: 8px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    button.search-btn:hover { background: #1d4ed8; }
+    button.search-btn:disabled { background: #94a3b8; cursor: not-allowed; }
+    .status { text-align: center; margin: 24px 0; font-size: 15px; color: #475569; }
+    .flight-list { display: flex; flex-direction: column; gap: 16px; margin-top: 20px; }
+    .flight-card {
+      background: white;
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+      border-left: 6px solid #cbd5e1;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+    }
+    .flight-card.top-pick { border-left-color: #16a34a; background: #f0fdf4; }
+    .airline-info h3 { margin: 0 0 6px; font-size: 18px; }
+    .badges { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: #e2e8f0;
+      color: #334155;
+    }
+    .badge.ai { background: #16a34a; color: white; }
+    .badge.cheap { background: #dbeafe; color: #1e40af; }
+    .badge.fast { background: #fef3c7; color: #92400e; }
+    .route-details { font-size: 14px; color: #475569; line-height: 1.6; }
+    .score-box { text-align: center; min-width: 130px; }
+    .score-circle {
+      display: inline-block;
+      background: #0f172a;
+      color: white;
+      font-size: 20px;
+      font-weight: 700;
+      padding: 10px 16px;
+      border-radius: 10px;
+    }
+    .flight-card.top-pick .score-circle { background: #16a34a; }
+    .score-label { font-size: 11px; color: #64748b; margin-top: 4px; font-weight: 600; }
+    .breakdown { font-size: 11px; color: #475569; margin-top: 6px; }
+    .price-box { text-align: right; min-width: 150px; }
+    .price-lkr { font-size: 20px; font-weight: 700; color: #0f172a; }
+    .price-usd { font-size: 13px; color: #64748b; margin-top: 2px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>✈️ Intelligent Flight Decision Support System</h1>
+    <p>MCDM-Powered Flight Ranking & Transit Optimization for Sri Lankan Travelers</p>
+  </header>
+
+  <div class="container">
+    <div class="search-card">
+      <div class="field">
+        <label>Origin (Airport Code)</label>
+        <input type="text" id="origin" value="CMB" maxlength="3" />
+      </div>
+      <div class="field">
+        <label>Destination (e.g. DXB, SIN, LHR)</label>
+        <input type="text" id="destination" value="DXB" maxlength="3" />
+      </div>
+      <div class="field">
+        <label>Departure Date</label>
+        <input type="date" id="departureDate" value="2026-12-20" />
+      </div>
+      <div class="field">
+        <label>Decision Priority (MCDM)</label>
+        <select id="priority">
+          <option value="balanced">Balanced (Price + Time + Comfort)</option>
+          <option value="cheapest">Lowest Fare Priority</option>
+          <option value="fastest">Fastest Travel Time</option>
+          <option value="comfort">Best Transit Comfort</option>
+        </select>
+      </div>
+      <div class="field">
+        <button class="search-btn" id="searchBtn" onclick="searchFlights()">Analyze Flights</button>
+      </div>
+    </div>
+
+    <div class="status" id="status">Select route and click <b>Analyze Flights</b> to rank available options.</div>
+    <div class="flight-list" id="flightList"></div>
+  </div>
+
+  <script>
+    function formatMinutes(mins) {
+      const h = Math.floor(mins / 60);
+      const m = mins % 60;
+      return `${h}h ${m}m`;
+    }
+
+    async function searchFlights() {
+      const origin = document.getElementById('origin').value.trim();
+      const destination = document.getElementById('destination').value.trim();
+      const departureDate = document.getElementById('departureDate').value;
+      const priority = document.getElementById('priority').value;
+
+      const btn = document.getElementById('searchBtn');
+      const status = document.getElementById('status');
+      const list = document.getElementById('flightList');
+
+      if (!origin || !destination || !departureDate) {
+        alert('Please fill Origin, Destination, and Departure Date.');
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = 'Analyzing...';
+      status.innerHTML = 'Fetching live offers & running MCDM scoring algorithm...';
+      list.innerHTML = '';
+
+      try {
+        const res = await fetch('http://localhost:5000/api/flights/search', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ origin, destination, departureDate, adults: 1, priority }),
+        });
+
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to fetch flights');
+
+        if (!data.flights || data.flights.length === 0) {
+          status.innerHTML = 'No flights found for this route/date.';
+          return;
+        }
+
+        status.innerHTML = `Ranked <b>${data.count}</b> flights using <b>${data.priorityUsed.toUpperCase()}</b> MCDM weights.`;
+
+        data.flights.forEach((f, index) => {
+          const isTop = index === 0;
+          const badgesHtml = f.badges
+            .map((b) => {
+              let cls = 'badge';
+              if (b.includes('AI Best')) cls += ' ai';
+              else if (b.includes('Lowest')) cls += ' cheap';
+              else if (b.includes('Shortest')) cls += ' fast';
+              return `<span class="${cls}">${b}</span>`;
+            })
+            .join('');
+
+          const dep = new Date(f.departureTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          const arr = new Date(f.arrivalTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          const stopsText = f.stops === 0 ? 'Direct (Non-stop)' : `${f.stops} Stop(s) • Layover: ${formatMinutes(f.layoverMinutes)}`;
+
+          const card = document.createElement('div');
+          card.className = `flight-card ${isTop ? 'top-pick' : ''}`;
+          card.innerHTML = `
+            <div class="airline-info">
+              <div class="badges">${badgesHtml}</div>
+              <h3>#${index + 1} ${f.airline}</h3>
+              <div class="route-details">
+                <b>${f.origin}</b> (${dep}) → <b>${f.destination}</b> (${arr})<br/>
+                Total Duration: <b>${formatMinutes(f.totalDurationMinutes)}</b> • ${stopsText}
+              </div>
+            </div>
+
+            <div class="score-box">
+              <div class="score-circle">${f.decisionScore}/100</div>
+              <div class="score-label">MCDM SCORE</div>
+              <div class="breakdown">
+                Price: ${f.breakdown.priceScore} | Time: ${f.breakdown.durationScore} | Comfort: ${f.breakdown.comfortScore}
+              </div>
+            </div>
+
+            <div class="price-box">
+              <div class="price-lkr">LKR ${f.priceLKR.toLocaleString()}</div>
+              <div class="price-usd">$${f.priceUSD.toFixed(2)} USD</div>
+            </div>
+          `;
+          list.appendChild(card);
+        });
+      } catch (err) {
+        status.innerHTML = `<span style="color:#dc2626;">Error: ${err.message} (Make sure backend server is running on port 5000)</span>`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Analyze Flights';
+      }
+    }
+  </script>
+</body>
+</html>
